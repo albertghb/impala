@@ -8,25 +8,32 @@ import {
   MapPin, 
   Calendar,
   Eye,
-  Phone,
-  Mail,
-  ExternalLink,
-  TrendingUp
+  Gavel,
+  Newspaper,
+  Clock
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { format } from 'date-fns';
 import NewsSidebar from "@/components/NewsSidebar";
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4001/api';
 const API_BASE = API_URL.replace('/api', '');
 
-interface Advertisement {
+interface BaseItem {
   id: number;
   title: string;
+  description?: string;
+  imageUrl?: string;
+  createdAt: string;
+}
+
+interface Advertisement extends BaseItem {
   fullDescription: string;
   company: string;
   category: string;
-  imageUrl?: string;
   location: string;
   deadline?: string;
   views: number;
@@ -36,34 +43,76 @@ interface Advertisement {
   contactWebsite?: string;
   contactAddress?: string;
   isFeatured?: boolean;
-  createdAt: string;
+}
+
+interface Auction extends BaseItem {
+  currentBid: number;
+  startingPrice: number;
+  endTime: string;
+  status: 'active' | 'completed' | 'upcoming';
+  bids: number;
+}
+
+interface NewsArticle extends BaseItem {
+  summary: string;
+  author: string;
+  category: string;
+  readTime: string;
+  isBreaking?: boolean;
 }
 
 const AllAdvertisementsPage = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [activeTab, setActiveTab] = useState("advertisements");
+  
   const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [auctions, setAuctions] = useState<Auction[]>([]);
+  const [news, setNews] = useState<NewsArticle[]>([]);
+  
+  const [loading, setLoading] = useState({
+    ads: true,
+    auctions: true,
+    news: true
+  });
+  
+  const allLoading = Object.values(loading).some(v => v === true);
+  
+  // Extract unique categories from advertisements
+  const categories = ["all", ...new Set(advertisements.map(ad => ad.category))];
+  
+  // Filter ads based on search and category
+  const filteredAds = advertisements.filter((ad) => {
+    const matchesSearch = ad.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                       ad.fullDescription?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                       ad.company?.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCategory = selectedCategory === "all" || ad.category === selectedCategory;
+    return matchesSearch && matchesCategory;
+  });
 
-  // Fetch advertisements from database
+  // Fetch all data
   useEffect(() => {
-    const fetchAdvertisements = async () => {
+    const fetchData = async () => {
       try {
-        setLoading(true);
-        const response = await fetch(`${API_URL}/advertisements?limit=100`);
-        const data = await response.json();
+        // Fetch Advertisements
+        const [adsRes, auctionsRes, newsRes] = await Promise.all([
+          fetch(`${API_URL}/advertisements?limit=6`).then(res => res.json()),
+          fetch(`${API_URL}/auctions?status=active&limit=6`).then(res => res.json()),
+          fetch(`${API_URL}/articles?status=published&limit=6`).then(res => res.json())
+        ]);
+
+        if (adsRes.success) setAdvertisements(adsRes.data || []);
+        if (auctionsRes.success) setAuctions(auctionsRes.data || []);
+        if (newsRes.success) setNews(newsRes.data || []);
         
-        if (data.success && data.data) {
-          setAdvertisements(data.data);
-        }
       } catch (error) {
-        console.error('Failed to fetch advertisements:', error);
+        console.error('Failed to fetch data:', error);
       } finally {
-        setLoading(false);
+        setLoading({ ads: false, auctions: false, news: false });
       }
     };
 
-    fetchAdvertisements();
+    fetchData();
   }, []);
 
   // Get image URL helper
@@ -76,24 +125,38 @@ const AllAdvertisementsPage = () => {
     }
     return `${API_BASE}${imageUrl}`;
   };
+  
+  // Format date
+  const formatDate = (dateString: string) => {
+    try {
+      return format(new Date(dateString), 'MMM d, yyyy');
+    } catch {
+      return '';
+    }
+  };
+  
+  // Get time remaining for auctions
+  const getTimeRemaining = (endTime: string) => {
+    const now = new Date();
+    const end = new Date(endTime);
+    const diff = end.getTime() - now.getTime();
+    
+    if (diff <= 0) return 'Ended';
+    
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    
+    if (days > 0) return `${days}d ${hours}h left`;
+    return `${hours}h left`;
+  };
 
-  // Extract unique categories from advertisements
-  const categories = ["all", ...Array.from(new Set(advertisements.map(ad => ad.category)))];
-
-  const filteredAds = advertisements.filter((ad) => {
-    const matchesSearch = ad.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         ad.fullDescription.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         ad.company.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory === "all" || ad.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
-
-  if (loading) {
+  // Loading state
+  if (allLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading advertisements...</p>
+          <p className="text-gray-600">Loading content...</p>
         </div>
       </div>
     );
@@ -139,14 +202,14 @@ const AllAdvertisementsPage = () => {
                 <div className="text-sm text-white/80">Amatangazo</div>
               </div>
               <div className="glass p-6 rounded-xl">
-                <TrendingUp className="w-8 h-8 mx-auto mb-2" />
-                <div className="text-3xl font-bold">98%</div>
-                <div className="text-sm text-white/80">Yemewe</div>
+                <Gavel className="w-8 h-8 mx-auto mb-2" />
+                <div className="text-3xl font-bold">{auctions.length}</div>
+                <div className="text-sm text-white/80">Amasoko</div>
               </div>
               <div className="glass p-6 rounded-xl">
-                <Eye className="w-8 h-8 mx-auto mb-2" />
-                <div className="text-3xl font-bold">45K</div>
-                <div className="text-sm text-white/80">Abantu Barabye</div>
+                <Newspaper className="w-8 h-8 mx-auto mb-2" />
+                <div className="text-3xl font-bold">{news.length}</div>
+                <div className="text-sm text-white/80">Amakuru</div>
               </div>
             </div>
           </motion.div>
@@ -155,207 +218,208 @@ const AllAdvertisementsPage = () => {
 
       {/* Main Content */}
       <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* Main Content Area */}
-          <div className="lg:col-span-3">
-        {/* Categories Filter */}
-        <div className="mb-8">
-          <div className="flex items-center gap-2 mb-4">
-            <Filter className="w-5 h-5 text-gray-600" />
-            <h2 className="text-xl font-bold">Hitamo Icyiciro</h2>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            {categories.map((category) => (
-              <button
-                key={category}
-                onClick={() => setSelectedCategory(category)}
-                className={`px-6 py-3 rounded-full font-semibold transition-all ${
-                  selectedCategory === category
-                    ? "bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-lg scale-105"
-                    : "bg-white text-gray-700 hover:bg-gray-100"
-                }`}
-              >
-                {category === "all" ? "Byose" : category}
-              </button>
-            ))}
-          </div>
-        </div>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="grid w-full grid-cols-3 mb-8">
+            <TabsTrigger value="advertisements" className="flex items-center gap-2">
+              <Megaphone className="w-4 h-4" />
+              Amatangazo
+            </TabsTrigger>
+            <TabsTrigger value="auctions" className="flex items-center gap-2">
+              <Gavel className="w-4 h-4" />
+              Amasoko
+            </TabsTrigger>
+            <TabsTrigger value="news" className="flex items-center gap-2">
+              <Newspaper className="w-4 h-4" />
+              Amakuru Mashya
+            </TabsTrigger>
+          </TabsList>
+          
+          {/* Advertisements Tab */}
+          <TabsContent value="advertisements">
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+              <div className="lg:col-span-3">
+                {/* Categories Filter */}
+                <div className="mb-8">
+                  <div className="flex items-center gap-2 mb-4">
+                    <Filter className="w-5 h-5 text-gray-600" />
+                    <h2 className="text-xl font-bold">Hitamo Icyiciro</h2>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    {categories.map((category) => (
+                      <button
+                        key={category}
+                        onClick={() => setSelectedCategory(category)}
+                        className={`px-6 py-3 rounded-full font-semibold transition-all ${
+                          selectedCategory === category
+                            ? "bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-lg scale-105"
+                            : "bg-white text-gray-700 hover:bg-gray-100"
+                        }`}
+                      >
+                        {category === "all" ? "Byose" : category}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-        {/* Results Count */}
-        <div className="mb-6 text-gray-600">
-          Byose hamwe: <span className="font-semibold text-orange-600">{filteredAds.length}</span> amatangazo
-        </div>
-
-        {/* Featured Ads */}
-        {filteredAds.some(ad => ad.featured) && (
-          <div className="mb-12">
-            <h2 className="text-3xl font-bold mb-6 flex items-center gap-3">
-              <TrendingUp className="w-8 h-8 text-orange-500" />
-              Amatangazo Akomeye
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredAds
-                .filter(ad => ad.featured)
-                .map((ad, index) => (
-                  <Link to={`/advertisement/${ad.id}`} key={ad.id}>
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: index * 0.1 }}
-                      className="modern-card card-hover"
-                    >
-                      <div className="image-zoom relative">
-                        <img
-                          src={getImageUrl(ad.imageUrl)}
-                          alt={ad.title}
-                          className="w-full h-56 object-cover"
-                          onError={(e) => {
-                            e.currentTarget.src = 'https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=600&h=400&fit=crop';
-                          }}
-                        />
-                        <div className="absolute top-4 left-4">
-                          <span className="badge badge-glow">
-                            {ad.category}
-                          </span>
+                {/* Advertisements List */}
+                {filteredAds.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6">
+                    {filteredAds.map((ad) => (
+                      <Card key={ad.id} className="h-full flex flex-col hover:shadow-lg transition-shadow">
+                        <div className="relative h-48 overflow-hidden rounded-t-lg">
+                          <img 
+                            src={getImageUrl(ad.imageUrl)} 
+                            alt={ad.title}
+                            className="w-full h-full object-cover"
+                          />
+                          {ad.isFeatured && (
+                            <div className="absolute top-2 right-2 bg-orange-500 text-white text-xs font-bold px-2 py-1 rounded">
+                              Icyamamare
+                            </div>
+                          )}
                         </div>
-                      </div>
-
-                      <div className="p-6">
-                        <h3 className="text-xl font-bold mb-2 line-clamp-2 hover:text-orange-600 transition-colors">
-                          {ad.title}
-                        </h3>
-                        <p className="text-sm text-gray-500 mb-2">{ad.company}</p>
-                        <p className="text-gray-600 text-sm mb-4 line-clamp-3">
-                          {ad.fullDescription.replace(/<[^>]*>/g, '')}
-                        </p>
-
-                        <div className="space-y-2 mb-4">
-                          <div className="flex items-center gap-2 text-sm text-gray-600">
-                            <MapPin className="w-4 h-4" />
+                        <CardHeader>
+                          <div className="flex justify-between items-start">
+                            <CardTitle className="text-xl">{ad.title}</CardTitle>
+                            <span className="text-sm text-gray-500">{formatDate(ad.createdAt)}</span>
+                          </div>
+                          <div className="flex items-center text-sm text-gray-500">
+                            <MapPin className="w-4 h-4 mr-1" />
                             {ad.location}
                           </div>
-                          <div className="flex items-center gap-2 text-sm text-gray-600">
-                            <Calendar className="w-4 h-4" />
-                            {new Date(ad.createdAt).toLocaleDateString()}
-                          </div>
-                          <div className="flex items-center gap-2 text-sm text-gray-600">
-                            <Eye className="w-4 h-4" />
-                            {ad.views} abantu barabye
-                          </div>
-                        </div>
-
-                        <div className="border-t pt-4 space-y-2">
-                          {ad.contactPhone && (
-                            <div className="flex items-center gap-2 text-sm">
-                              <Phone className="w-4 h-4 text-orange-600" />
-                              <a href={`tel:${ad.contactPhone}`} className="hover:text-orange-600">
-                                {ad.contactPhone}
-                              </a>
-                            </div>
-                          )}
-                          {ad.contactEmail && (
-                            <div className="flex items-center gap-2 text-sm">
-                              <Mail className="w-4 h-4 text-orange-600" />
-                              <a href={`mailto:${ad.contactEmail}`} className="hover:text-orange-600">
-                                {ad.contactEmail}
-                              </a>
-                            </div>
-                          )}
-                          {ad.contactWebsite && (
-                            <div className="flex items-center gap-2 text-sm">
-                              <ExternalLink className="w-4 h-4 text-orange-600" />
-                              <a href={`https://${ad.contactWebsite}`} target="_blank" rel="noopener noreferrer" className="hover:text-orange-600">
-                                {ad.contactWebsite}
-                              </a>
-                            </div>
-                          )}
-                        </div>
-
-                        <Button className="w-full mt-4 bg-orange-600 hover:bg-orange-700 text-white">
-                          Menya Byinshi
-                        </Button>
-                      </div>
-                    </motion.div>
-                  </Link>
-                ))}
+                        </CardHeader>
+                        <CardContent className="flex-grow">
+                          <p className="text-gray-600 line-clamp-3">{ad.fullDescription}</p>
+                        </CardContent>
+                        <CardFooter>
+                          <Button asChild className="w-full">
+                            <Link to={`/advertisement/${ad.id}`}>Soma Birenzeho</Link>
+                          </Button>
+                        </CardFooter>
+                      </Card>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12">
+                    <Megaphone className="w-16 h-16 mx-auto text-gray-300 mb-4" />
+                    <h3 className="text-xl font-medium text-gray-700">Nta Tangazo ririmo kuri ubu</h3>
+                    <p className="text-gray-500 mt-2">Subira hanyuma ushake amatangazo mashya</p>
+                  </div>
+                )}
+              </div>
+              
+              {/* Sidebar */}
+              <aside className="lg:col-span-1">
+                <div className="sticky top-4 space-y-6">
+                  <NewsSidebar />
+                </div>
+              </aside>
             </div>
-          </div>
-        )}
-
-        {/* All Ads */}
-        <div>
-          <h2 className="text-3xl font-bold mb-6">Amatangazo Yose</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredAds.map((ad, index) => (
-              <Link to={`/advertisement/${ad.id}`} key={ad.id}>
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.05 }}
-                  className="modern-card card-hover"
-                >
-                <div className="image-zoom relative">
-                  <img
-                    src={getImageUrl(ad.imageUrl)}
-                    alt={ad.title}
-                    className="w-full h-48 object-cover"
-                    onError={(e) => {
-                      e.currentTarget.src = 'https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=600&h=400&fit=crop';
-                    }}
-                  />
-                  <div className="absolute top-3 left-3">
-                    <span className="badge badge-outline bg-white text-orange-600">
-                      {ad.category}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-5">
-                  <h3 className="text-lg font-bold mb-2 line-clamp-2 hover:text-orange-600 transition-colors cursor-pointer">
-                    {ad.title}
-                  </h3>
-                  <p className="text-xs text-gray-500 mb-2">{ad.company}</p>
-                  <p className="text-gray-600 text-sm mb-3 line-clamp-2">
-                    {ad.fullDescription.replace(/<[^>]*>/g, '')}
-                  </p>
-
-                  <div className="space-y-1 mb-3 text-xs text-gray-600">
-                    <div className="flex items-center gap-1">
-                      <MapPin className="w-3 h-3" />
-                      {ad.location}
+          </TabsContent>
+          
+          {/* Auctions Tab */}
+          <TabsContent value="auctions">
+            {auctions.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {auctions.map((auction) => (
+                  <Card key={auction.id} className="h-full flex flex-col hover:shadow-lg transition-shadow">
+                    <div className="relative h-48 overflow-hidden rounded-t-lg">
+                      <img 
+                        src={getImageUrl(auction.imageUrl)} 
+                        alt={auction.title}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute bottom-2 left-2 bg-orange-500 text-white text-xs font-bold px-2 py-1 rounded">
+                        {auction.status === 'active' ? 'Irarimo' : 'Irarangira'}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <Calendar className="w-3 h-3" />
-                      {new Date(ad.createdAt).toLocaleDateString()}
-                    </div>
-                  </div>
-
-                  <Button className="w-full bg-orange-600 hover:bg-orange-700 text-white text-sm">
-                    Menya Byinshi
-                  </Button>
-                </div>
-                </motion.div>
-              </Link>
-            ))}
-          </div>
-        </div>
-
-            {/* No Results */}
-            {filteredAds.length === 0 && (
+                    <CardHeader>
+                      <div className="flex justify-between items-start">
+                        <CardTitle className="text-xl">{auction.title}</CardTitle>
+                        <span className="text-sm text-gray-500">{formatDate(auction.createdAt)}</span>
+                      </div>
+                      <div className="flex items-center text-sm text-gray-500">
+                        <Clock className="w-4 h-4 mr-1" />
+                        {getTimeRemaining(auction.endTime)}
+                      </div>
+                    </CardHeader>
+                    <CardContent className="flex-grow">
+                      <p className="text-gray-600 line-clamp-3">{auction.description}</p>
+                      <div className="mt-4 space-y-2">
+                        <div className="flex justify-between">
+                          <span className="text-sm text-gray-500">Igiciro cyo gutangira:</span>
+                          <span className="font-medium">{auction.startingPrice} RWF</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-sm text-gray-500">Igiciro kiringaniye:</span>
+                          <span className="font-medium text-orange-600">{auction.currentBid} RWF</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                    <CardFooter>
+                      <Button className="w-full" asChild>
+                        <Link to={`/auction/${auction.id}`}>Shora Aho Uri</Link>
+                      </Button>
+                    </CardFooter>
+                  </Card>
+                ))}
+              </div>
+            ) : (
               <div className="text-center py-12">
-                <Megaphone className="w-16 h-16 mx-auto text-gray-300 mb-4" />
-                <p className="text-gray-500 text-lg">Nta matangazo yabonetse</p>
+                <Gavel className="w-16 h-16 mx-auto text-gray-300 mb-4" />
+                <h3 className="text-xl font-medium text-gray-700">Nta Soko ririmo kuri ubu</h3>
+                <p className="text-gray-500 mt-2">Subira hanyuma ushake amasoko mashya</p>
               </div>
             )}
-          </div>
-
-          {/* Sidebar */}
-          <aside className="lg:col-span-1">
-            <div className="sticky top-4">
-              <NewsSidebar />
-            </div>
-          </aside>
-        </div>
+          </TabsContent>
+          
+          {/* News Tab */}
+          <TabsContent value="news">
+            {news.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {news.map((item) => (
+                  <Card key={item.id} className="h-full flex flex-col hover:shadow-lg transition-shadow">
+                    <div className="relative h-48 overflow-hidden rounded-t-lg">
+                      <img 
+                        src={getImageUrl(item.imageUrl)} 
+                        alt={item.title}
+                        className="w-full h-full object-cover"
+                      />
+                      {item.isBreaking && (
+                        <div className="absolute top-2 right-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded">
+                          Amakuru Mashya
+                        </div>
+                      )}
+                    </div>
+                    <CardHeader>
+                      <div className="flex justify-between items-start">
+                        <CardTitle className="text-xl">{item.title}</CardTitle>
+                        <span className="text-sm text-gray-500">{formatDate(item.createdAt)}</span>
+                      </div>
+                      <div className="text-sm text-gray-500">
+                        {item.category} • {item.readTime || '2 min'} y'isomo
+                      </div>
+                    </CardHeader>
+                    <CardContent className="flex-grow">
+                      <p className="text-gray-600 line-clamp-3">{item.summary || item.description}</p>
+                    </CardContent>
+                    <CardFooter>
+                      <Button variant="outline" className="w-full" asChild>
+                        <Link to={`/news/${item.id}`}>Soma Birenzeho</Link>
+                      </Button>
+                    </CardFooter>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-12">
+                <Newspaper className="w-16 h-16 mx-auto text-gray-300 mb-4" />
+                <h3 className="text-xl font-medium text-gray-700">Nta Makuru arimo kuri ubu</h3>
+                <p className="text-gray-500 mt-2">Subira hanyuma ushake amakuru mashya</p>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );

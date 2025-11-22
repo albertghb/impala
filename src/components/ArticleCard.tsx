@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ArrowRight, Clock } from "lucide-react";
+import ShareButton from "./ShareButton";
 
 interface ArticleCardProps {
   id: string;
@@ -55,7 +56,7 @@ const ArticleCard = ({
           <h2 className="headline-lg mb-4 max-w-3xl">{title}</h2>
           <p className="body-text opacity-90 mb-6 max-w-2xl">{excerpt}</p>
           
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <Avatar className="w-10 h-10">
                 <AvatarImage src={author.avatar} />
@@ -72,12 +73,18 @@ const ArticleCard = ({
               </div>
             </div>
             
-            <Link to={`/article/${id}`}>
-              <Button variant="secondary" className="gap-2">
-                Read More
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            </Link>
+            <div className="flex items-center gap-4">
+              <ShareButton 
+                url={`${window.location.origin}/article/${id}`}
+                title={title}
+              />
+              <Link to={`/article/${id}`}>
+                <Button variant="secondary" className="gap-2">
+                  Read More
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </Link>
+            </div>
           </div>
         </div>
       </div>
@@ -123,12 +130,19 @@ const ArticleCard = ({
             <span>{readTime}</span>
           </div>
           
-          <Link to={`/article/${id}`}>
-            <Button variant="ghost" size="sm" className="gap-2 group/btn">
-              Read More
-              <ArrowRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-1" />
-            </Button>
-          </Link>
+          <div className="flex items-center gap-2">
+            <ShareButton 
+              url={`${window.location.origin}/article/${id}`}
+              title={title}
+              className="text-muted-foreground hover:text-foreground"
+            />
+            <Link to={`/article/${id}`}>
+              <Button variant="ghost" size="sm" className="gap-2 group/btn">
+                Read More
+                <ArrowRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-1" />
+              </Button>
+            </Link>
+          </div>
         </div>
       </div>
     </article>

@@ -103,9 +103,9 @@ const CategoryPageTemplate = ({
       </div>
 
       <div className="container mx-auto px-4 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="flex flex-col lg:flex-row gap-8">
           {/* Main Content */}
-          <div className="lg:col-span-2">
+          <div className="lg:w-2/3">
             {articles.length === 0 ? (
               <div className="text-center py-12 bg-white rounded-xl shadow">
                 <Icon className={`w-16 h-16 text-${color}-600 mx-auto mb-4`} />
@@ -113,66 +113,53 @@ const CategoryPageTemplate = ({
                 <p className="text-gray-400">Add some articles in the admin panel!</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {articles.map((article, index) => (
-              <Link key={article.id} to={`/news/${article.id}`}>
-                <motion.article
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                  whileHover={{ y: -8, scale: 1.02 }}
-                  className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300 group"
-                >
-                  <div className="relative overflow-hidden">
-                    <img
-                      src={getImageUrl(article.imageUrl)}
-                      alt={article.title}
-                      className="w-full h-48 object-cover group-hover:scale-110 transition-transform duration-500"
-                      onError={(e) => {
-                        e.currentTarget.src = fallbackImage;
-                      }}
-                    />
-                    <div className="absolute top-3 left-3">
-                      <span className={`bg-${color}-600 text-white px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1`}>
-                        <Icon className="w-3 h-3" />
-                        {categoryNameRw}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="p-5">
-                    <h3 className={`text-xl font-bold mb-2 line-clamp-2 group-hover:text-${color}-600 transition-colors`}>
-                      {article.title}
-                    </h3>
-                    <p className="text-gray-600 text-sm mb-4 line-clamp-2">
-                      {article.excerpt || 'Read more...'}
-                    </p>
-
-                    <div className="flex items-center justify-between text-sm text-gray-500">
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-4 h-4" />
-                        <span>{formatDate(article.publishedAt)}</span>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {articles.map((article, index) => (
+                  <motion.div
+                    key={article.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: index * 0.1 }}
+                    whileHover={{ y: -8, scale: 1.02 }}
+                    className="bg-white rounded-xl shadow-md overflow-hidden hover:shadow-lg transition-all duration-300"
+                  >
+                    <Link to={`/news/${article.id}`}>
+                      <div className="h-48 overflow-hidden">
+                        <img
+                          src={getImageUrl(article.imageUrl)}
+                          alt={article.title}
+                          className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                          onError={(e) => {
+                            e.currentTarget.src = fallbackImage;
+                          }}
+                        />
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Eye className="w-4 h-4" />
-                        <span>{formatViews(article.views)}</span>
+                      <div className="p-4">
+                        <h3 className="text-lg font-semibold mb-2 line-clamp-2">{article.title}</h3>
+                        <p className="text-gray-600 text-sm mb-3 line-clamp-3">{article.excerpt}</p>
+                        <div className="flex items-center justify-between text-xs text-gray-500">
+                          <div className="flex items-center gap-1">
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{formatViews(article.views || 0)}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>{article.readTime || '2 min'} read</span>
+                          </div>
+                          <div className="text-gray-400">
+                            {formatDate(article.publishedAt)}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 mt-3 text-sm text-gray-500">
-                      <Clock className="w-4 h-4" />
-                      <span>{article.readTime || '5 min'} read</span>
-                    </div>
-                  </div>
-                </motion.article>
-              </Link>
-            ))}
+                    </Link>
+                  </motion.div>
+                ))}
               </div>
             )}
           </div>
 
           {/* Sidebar */}
-          <div className="lg:col-span-1">
+          <div className="lg:w-1/3">
             <Sidebar />
           </div>
         </div>
